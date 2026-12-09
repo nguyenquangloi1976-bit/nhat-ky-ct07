@@ -166,7 +166,10 @@ export function useStructures() {
           .order('sort_order')
 
         if (catalogItems && catalogItems.length > 0) {
-          const workItems = catalogItems.map((c: any) => ({
+          // Bỏ nhóm cũ 'Kết cấu phần dưới/trên' cho cầu — dùng bridgePartNames thay thế
+          const obsoleteGroups = ['Kết cấu phần dưới', 'Kết cấu phần trên']
+          const filtered = catalogItems.filter((c: any) => !obsoleteGroups.includes(c.group_name || ''))
+          const workItems = filtered.map((c: any) => ({
             structure_id: data.id,
             group_name: c.group_name,
             name: c.name,
