@@ -940,6 +940,24 @@ async function loadStructureData() {
     // Load work items for this structure
     workItems.value = await getWorkItems(selectedStructureId.value)
 
+    // Cleanup: xóa nhóm cũ 'Kết cấu phần dưới/trên' nếu chưa có diary_lines
+    if (isBridge.value) {
+      const obsoleteGroups = ['Kết cấu phần dưới', 'Kết cấu phần trên']
+      const obsolete = workItems.value.filter(w => obsoleteGroups.includes(w.group_name || ''))
+      if (obsolete.length > 0) {
+        const obsIds = obsolete.map(w => w.id)
+        const { data: usedLines } = await $supabase
+          .from('diary_lines')
+          .select('work_item_id')
+          .in('work_item_id', obsIds)
+          .limit(1)
+        if (!usedLines || usedLines.length === 0) {
+          await $supabase.from('work_items').delete().in('id', obsIds)
+          workItems.value = workItems.value.filter(w => !obsoleteGroups.includes(w.group_name || ''))
+        }
+      }
+    }
+
     // Load catalog items for this type
     await loadCatalogItems()
 
@@ -1289,6 +1307,27 @@ onMounted(async () => {
     const route = useRoute()
     const qDate = String(route.query.date || '')
     if (/^\d{4}-\d{2}-\d{2}$/.test(qDate)) selectedDate.value = qDate
+
+    // Cleanup toàn cục: xóa nhóm cũ 'Kết cấu phần dưới/trên' cho tất cả cầu
+    try {
+      const obsoleteGroups = ['Kết cấu phần dưới', 'Kết cấu phần trên']
+      const { data: obsItems } = await $supabase
+        .from('work_items')
+        .select('id')
+        .in('group_name', obsoleteGroups)
+      if (obsItems && obsItems.length > 0) {
+        const obsIds = obsItems.map((w: any) => w.id)
+        const { data: usedLines } = await $supabase
+          .from('diary_lines')
+          .select('work_item_id')
+          .in('work_item_id', obsIds)
+          .limit(1)
+        if (!usedLines || usedLines.length === 0) {
+          await $supabase.from('work_items').delete().in('id', obsIds)
+          console.log('[cleanup] Deleted', obsIds.length, 'obsolete work_items (Kết cấu phần dưới/trên)')
+        }
+      }
+    } catch (e) { console.warn('[cleanup]', e) }
 
     await loadTodayStatus()
 
